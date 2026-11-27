@@ -15,6 +15,8 @@ class AuditLog extends Model
     protected $fillable = [
         'id_user',
         'aktivitas',
+        'subjek_tipe',
+        'subjek_id',
         'ip_address',
         'waktu_akses'
     ];
@@ -28,7 +30,7 @@ class AuditLog extends Model
         return $this->belongsTo(User::class, 'id_user', 'id_user');
     }
 
-    public static function catat(Request $request, string $aktivitas, string $modul, string $keterangan = '', ?User $user = null): void
+    public static function catat(Request $request, string $aktivitas, string $modul, string $keterangan = '', ?User $user = null, ?string $subjekTipe = null, ?int $subjekId = null): void
     {
         $user = $user ?: auth()->user();
 
@@ -40,6 +42,8 @@ class AuditLog extends Model
             static::create([
                 'id_user' => $user->id_user,
                 'aktivitas' => static::formatAktivitas($aktivitas, $modul, $keterangan),
+                'subjek_tipe' => $subjekTipe,
+                'subjek_id' => $subjekId,
                 'ip_address' => $request->ip(),
                 'waktu_akses' => now(),
             ]);

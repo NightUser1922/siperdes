@@ -12,6 +12,11 @@ use App\Http\Controllers\LaporanController;
 use App\Http\Controllers\PendudukTemporalController;
 use App\Http\Controllers\TemplateSuratController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\PermohonanSuratController;
+use App\Http\Controllers\VerificationController;
+use App\Http\Controllers\WargaDashboardController;
+use App\Http\Controllers\WargaDataDiriController;
+use App\Http\Controllers\NotifikasiController;
 use App\Models\ArsipDigital;
 use App\Models\BantuanSosial;
 use App\Models\KegiatanDesa;
@@ -21,12 +26,29 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', [UserController::class, 'index'])->name('login');
 Route::post('/login', [UserController::class, 'login']);
+Route::get('/daftar', [UserController::class, 'registerForm']);
+Route::post('/daftar', [UserController::class, 'register']);
+Route::get('/verifikasi/{token}', [VerificationController::class, 'show'])->name('verifikasi.surat');
 Route::post('/logout', [UserController::class, 'logout']);
 
-Route::middleware(['auth', 'prevent-back-history'])->group(function () {
+Route::middleware(['auth', 'prevent-back-history', 'restrict-warga'])->group(function () {
 
     Route::get('/admin/dashboard', [DashboardController::class, 'admin']);
     Route::get('/kades/dashboard', [DashboardController::class, 'kades']);
+    Route::get('/warga/dashboard', [WargaDashboardController::class, 'index']);
+    Route::get('/notifikasi', [NotifikasiController::class, 'index']);
+    Route::get('/notifikasi/{notifikasi}/baca', [NotifikasiController::class, 'read']);
+    Route::patch('/notifikasi/baca-semua', [NotifikasiController::class, 'readAll']);
+    Route::get('/warga/data-diri', [WargaDataDiriController::class, 'edit']);
+    Route::put('/warga/data-diri', [WargaDataDiriController::class, 'save']);
+    Route::get('/permohonan-surat', [PermohonanSuratController::class, 'index']);
+    Route::get('/permohonan-surat/buat', [PermohonanSuratController::class, 'create']);
+    Route::post('/permohonan-surat', [PermohonanSuratController::class, 'store']);
+    Route::get('/permohonan-surat/{permohonan}/riwayat', [PermohonanSuratController::class, 'history']);
+    Route::get('/permohonan-surat/{permohonan}/download', [PermohonanSuratController::class, 'download']);
+    Route::get('/admin/permohonan-surat', [PermohonanSuratController::class, 'adminIndex']);
+    Route::get('/admin/permohonan-surat/{permohonan}/buat-surat', [PermohonanSuratController::class, 'createSurat']);
+    Route::patch('/admin/permohonan-surat/{permohonan}', [PermohonanSuratController::class, 'process']);
 
     // ==========================================
     // ROUTE SURAT MASUK
@@ -35,6 +57,7 @@ Route::middleware(['auth', 'prevent-back-history'])->group(function () {
     Route::get('/surat-masuk/create', [SuratMasukController::class, 'create']);
     Route::post('/surat-masuk/store', [SuratMasukController::class, 'store']);
     Route::get('/surat-masuk/edit/{id}', [SuratMasukController::class, 'edit']);
+    Route::get('/surat-masuk/{id}/riwayat', [SuratMasukController::class, 'history']);
     Route::put('/surat-masuk/update/{id}', [SuratMasukController::class, 'update']);
     Route::patch('/surat-masuk/{id}/approve', [SuratMasukController::class, 'approve']);
     Route::patch('/surat-masuk/{id}/reject', [SuratMasukController::class, 'reject']);
@@ -66,10 +89,12 @@ Route::middleware(['auth', 'prevent-back-history'])->group(function () {
     Route::get('/surat-keluar/create', [SuratKeluarController::class, 'create']);
     Route::get('/surat-keluar/create/manual', [SuratKeluarController::class, 'createManual']);
     Route::get('/surat-keluar/create/template', [SuratKeluarController::class, 'createTemplate']);
+    Route::get('/surat-keluar/create-template', [SuratKeluarController::class, 'createTemplate']);
     Route::post('/surat-keluar/store', [SuratKeluarController::class, 'store']);
     Route::post('/surat-keluar/preview-template', [SuratKeluarController::class, 'previewTemplate']);
     Route::post('/surat-keluar/download-template', [SuratKeluarController::class, 'downloadTemplate']);
     Route::get('/surat-keluar/edit/{id}', [SuratKeluarController::class, 'edit']);
+    Route::get('/surat-keluar/{id}/riwayat', [SuratKeluarController::class, 'history']);
     Route::put('/surat-keluar/update/{id}', [SuratKeluarController::class, 'update']);
     Route::get('/surat-keluar/{id}/preview', [SuratKeluarController::class, 'preview']);
     Route::get('/surat-keluar/{id}/download', [SuratKeluarController::class, 'download']);

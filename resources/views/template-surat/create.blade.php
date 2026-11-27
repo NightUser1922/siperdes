@@ -64,7 +64,7 @@
                         <div class="mb-4">
                             <label for="file_template" class="form-label fw-semibold">File Template DOCX <span class="required-dot">*</span></label>
                             <input class="form-control" type="file" id="file_template" name="file_template" accept=".docx" required>
-                            <small class="text-muted">Gunakan placeholder seperti ${nomor_surat}, ${tanggal_surat}, ${tujuan}, ${perihal}, atau placeholder custom lain.</small>
+                            <small class="text-muted">Gunakan placeholder seperti <code>${nomor_surat}</code>, <code>${tanggal_surat}</code>, <code>${tujuan}</code>, <code>${perihal}</code>, atau <code>${qr}</code>. Placeholder <code>${qr}</code> menjadi barcode setelah surat disetujui Kepala Desa.</small>
                         </div>
 
                         <div class="d-flex flex-column flex-sm-row justify-content-between gap-2 mt-4">

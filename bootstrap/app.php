@@ -14,6 +14,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // DAFTARKAN ALIAS MIDDLEWARE DI SINI
         $middleware->alias([
             'prevent-back-history' => \App\Http\Middleware\PreventBackHistory::class,
+            'restrict-warga' => \App\Http\Middleware\RestrictWargaToCitizenArea::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

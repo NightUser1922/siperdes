@@ -43,6 +43,7 @@
                     {{ session('loginError') }}
                 </div>
             @endif
+            @if(session('success'))<div class="alert alert-success p-2 small">{{ session('success') }}</div>@endif
 
             <form action="/login" method="POST">
                 @csrf
@@ -56,6 +57,7 @@
                 </div>
                 <button type="submit" class="btn btn-primary w-100 shadow-sm">Masuk Sistem</button>
             </form>
+            <p class="text-center mt-3 mb-0 small">Warga belum punya akun? <a href="/daftar">Daftar di sini</a></p>
 
             <div class="mt-4 text-center ip-box">
                 <p>Alamat IP Anda Terdeteksi: <strong>{{ $ipAddress }}</strong></p>

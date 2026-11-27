@@ -21,6 +21,7 @@ class SuratKeluar extends Model
     protected $fillable = [
         'id_template',
         'nomor_surat',
+        'kode_klasifikasi',
         'tanggal_surat',
         'tujuan',
         'perihal',
@@ -34,6 +35,7 @@ class SuratKeluar extends Model
         'finalized_at',
         'locked_at',
         'google_drive_file_id',
+        'verification_token',
         'data_template',
         'metode_pembuatan',
         'id_user'

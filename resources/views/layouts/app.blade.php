@@ -356,6 +356,22 @@
         </h4>
 
         <div class="sidebar-nav">
+            @if(Auth::check() && Auth::user()->role === 'Warga')
+                <small class="sidebar-section-label text-uppercase px-3 mt-4 d-block fw-bold">Layanan Warga</small>
+                <a href="{{ url('/warga/dashboard') }}" class="{{ Request::is('warga/dashboard') ? 'active' : '' }}">
+                    <i class="bi bi-speedometer2 me-2"></i><span class="menu-text">Dashboard</span>
+                </a>
+                <a href="{{ url('/warga/data-diri') }}" class="{{ Request::is('warga/data-diri') ? 'active' : '' }}">
+                    <i class="bi bi-person-vcard me-2"></i><span class="menu-text">Input Data Mandiri</span>
+                </a>
+                <a href="{{ url('/permohonan-surat') }}" class="{{ Request::is('permohonan-surat*') ? 'active' : '' }}">
+                    <i class="bi bi-send me-2"></i><span class="menu-text">Permintaan Surat</span>
+                </a>
+                <a href="{{ url('/notifikasi') }}" class="{{ Request::is('notifikasi*') ? 'active' : '' }}">
+                    <i class="bi bi-bell me-2"></i><span class="menu-text">Notifikasi</span>
+                    @if(($jumlahNotifikasiBelumDibaca ?? 0) > 0)<span class="badge rounded-pill text-bg-danger ms-auto">{{ $jumlahNotifikasiBelumDibaca }}</span>@endif
+                </a>
+            @else
             @php
                 $dashboardUrl = Auth::check() && Auth::user()->role === 'Kepala Desa'
                     ? url('/kades/dashboard')
@@ -374,6 +390,18 @@
 
             <a href="{{ url('/surat-keluar') }}" class="{{ Request::is('surat-keluar*') ? 'active' : '' }}">
                 <i class="bi bi-send me-2"></i><span class="menu-text">Surat Keluar</span>
+            </a>
+
+            <a href="{{ url('/admin/permohonan-surat') }}" class="{{ Request::is('admin/permohonan-surat*') ? 'active' : '' }}">
+                <i class="bi bi-bell me-2"></i><span class="menu-text">Permohonan Warga</span>
+                @if(($jumlahPermohonanWargaMenunggu ?? 0) > 0)
+                    <span class="badge rounded-pill text-bg-danger ms-auto">{{ $jumlahPermohonanWargaMenunggu }}</span>
+                @endif
+            </a>
+
+            <a href="{{ url('/notifikasi') }}" class="{{ Request::is('notifikasi*') ? 'active' : '' }}">
+                <i class="bi bi-bell me-2"></i><span class="menu-text">Notifikasi</span>
+                @if(($jumlahNotifikasiBelumDibaca ?? 0) > 0)<span class="badge rounded-pill text-bg-danger ms-auto">{{ $jumlahNotifikasiBelumDibaca }}</span>@endif
             </a>
 
             <a href="{{ url('/template-surat') }}" class="{{ Request::is('template-surat*') ? 'active' : '' }}">
@@ -404,6 +432,7 @@
             <a href="{{ url('/audit-log') }}" class="{{ Request::is('audit-log*') ? 'active' : '' }}">
                 <i class="bi bi-shield-check me-2"></i><span class="menu-text">Audit Log</span>
             </a>
+            @endif
         </div>
     </div>
     <div class="main-content">

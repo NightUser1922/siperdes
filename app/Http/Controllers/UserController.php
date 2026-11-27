@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AuditLog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use App\Models\User;
 
 class UserController extends Controller
 {
@@ -58,8 +59,28 @@ class UserController extends Controller
         return redirect('/');
     }
 
+    public function registerForm()
+    {
+        return view('register');
+    }
+
+    public function register(Request $request)
+    {
+        $data = $request->validate([
+            'nama' => 'required|string|max:100',
+            'username' => 'required|string|max:50|unique:tb_user,username',
+            'password' => 'required|string|min:8|confirmed',
+        ]);
+        User::create($data + ['role' => 'Warga']);
+        return redirect('/')->with('success', 'Pendaftaran berhasil. Silakan masuk menggunakan akun Anda.');
+    }
+
     private function dashboardPath(string $role): string
     {
-        return $role === 'Admin' ? '/admin/dashboard' : '/kades/dashboard';
+        return match ($role) {
+            'Admin' => '/admin/dashboard',
+            'Warga' => '/warga/dashboard',
+            default => '/kades/dashboard',
+        };
     }
 }

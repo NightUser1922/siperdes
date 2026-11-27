@@ -7,6 +7,7 @@ use App\Models\BantuanSosial;
 use App\Models\KegiatanDesa;
 use App\Models\SuratKeluar;
 use App\Models\SuratMasuk;
+use App\Models\PermohonanSurat;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 
@@ -94,6 +95,19 @@ class DashboardController extends Controller
         }
 
         try {
+            $pendingPermohonanWarga = PermohonanSurat::where('status', 'Menunggu')->count();
+            $permohonanWargaTerbaru = PermohonanSurat::with('warga')
+                ->where('status', 'Menunggu')
+                ->latest()
+                ->take(5)
+                ->get();
+        } catch (\Exception $e) {
+            Log::error($e);
+            $pendingPermohonanWarga = 0;
+            $permohonanWargaTerbaru = collect();
+        }
+
+        try {
             $trendLabels = [];
             $kegiatanTrend = [];
             $bantuanTrend = [];
@@ -136,6 +150,8 @@ class DashboardController extends Controller
             'totalArsip',
             'pendingVerifikasiMasuk',
             'pendingPersetujuanKeluar',
+            'pendingPermohonanWarga',
+            'permohonanWargaTerbaru',
             'trendLabels',
             'kegiatanTrend',
             'bantuanTrend',

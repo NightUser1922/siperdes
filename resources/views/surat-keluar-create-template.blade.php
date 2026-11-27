@@ -47,6 +47,7 @@
                 </div>
                 <div class="card-body p-4">
                     <form action="{{ url('/surat-keluar/create/template') }}" method="GET" class="row g-3 align-items-end">
+                        <input type="hidden" name="id_permohonan" value="{{ $idPermohonan }}">
                         <div class="col-lg-6">
                             <label for="id_template_search" class="form-label fw-semibold">Template Surat <span class="required-dot">*</span></label>
                             <select class="form-select @error('id_template') is-invalid @enderror" id="id_template_search" name="id_template" required>
@@ -125,11 +126,13 @@
                         @csrf
                         <input type="hidden" name="id_template" value="{{ $selectedTemplateId }}">
                         <input type="hidden" name="nik_penerima" value="{{ $pendudukPenerima?->nik }}">
+                        <input type="hidden" name="id_permohonan" value="{{ $idPermohonan }}">
 
                         <div class="row g-3">
                             <div class="col-md-6">
                                 <label for="nomor_surat" class="form-label fw-semibold">Nomor Surat <span class="required-dot">*</span></label>
-                                <input type="text" class="form-control" id="nomor_surat" name="nomor_surat" value="{{ old('nomor_surat') }}" maxlength="100" placeholder="Isi nomor surat secara manual" required @disabled(!$canGenerate)>
+                                <input type="text" class="form-control" id="nomor_surat" name="nomor_surat" value="{{ old('nomor_surat') }}" maxlength="100" placeholder="Kosongkan untuk nomor otomatis" @disabled(!$canGenerate)>
+                                <small class="text-muted">Jika kosong, sistem membuat nomor urut/kode klasifikasi/tahun secara otomatis.</small>
                             </div>
                             <div class="col-md-6">
                                 <label for="tanggal_surat" class="form-label fw-semibold">Tanggal Surat <span class="required-dot">*</span></label>
@@ -188,6 +191,7 @@
         const container = document.getElementById('templatePlaceholderContainer');
         const coreFields = ['nomor_surat', 'tanggal_surat', 'tujuan', 'perihal'];
         const pendudukFields = ['nik', 'nama', 'tempat_tanggal_lahir', 'pekerjaan', 'jenis_kelamin', 'kewarganegaraan', 'agama', 'alamat'];
+        const approvalFields = ['qr', 'QR', 'status', 'status_persetujuan'];
 
         function labelize(value) {
             return value.replace(/_/g, ' ').replace(/\b\w/g, function (letter) { return letter.toUpperCase(); });
@@ -203,7 +207,7 @@
             }
 
             const customPlaceholders = (template.placeholder || []).filter(function (placeholder) {
-                return !coreFields.includes(placeholder) && !pendudukFields.includes(placeholder);
+                return !coreFields.includes(placeholder) && !pendudukFields.includes(placeholder) && !approvalFields.includes(placeholder);
             });
 
             if (customPlaceholders.length === 0) {

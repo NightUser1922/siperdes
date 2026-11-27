@@ -137,6 +137,8 @@
     // Ensure pending counters exist when the view is rendered independently
     $pendingVerifikasiMasuk = $pendingVerifikasiMasuk ?? 0;
     $pendingPersetujuanKeluar = $pendingPersetujuanKeluar ?? 0;
+    $pendingPermohonanWarga = $pendingPermohonanWarga ?? 0;
+    $permohonanWargaTerbaru = $permohonanWargaTerbaru ?? collect();
 
     // Derive total administrasi from the cards array so it stays consistent
     $totalAdministrasi = array_sum(array_column($dashboardCards, 'count'));
@@ -183,6 +185,22 @@
                     </div>
                 </div>
             </div>
+        </div>
+    </div>
+
+    <div class="card dashboard-info-card shadow-sm border-0 mb-4 border-start border-warning border-4">
+        <div class="card-body p-4">
+            <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
+                <div><h5 class="fw-bold text-success mb-1"><i class="bi bi-bell-fill text-warning me-2"></i>Notifikasi Permohonan Warga</h5><p class="text-muted small mb-0">Permohonan baru yang membutuhkan pemeriksaan dan tindak lanjut.</p></div>
+                <a href="{{ url('/admin/permohonan-surat') }}" class="btn btn-warning position-relative">Buka Permohonan @if($pendingPermohonanWarga > 0)<span class="position-absolute top-0 start-100 translate-middle badge rounded-pill text-bg-danger">{{ $pendingPermohonanWarga }}</span>@endif</a>
+            </div>
+            @forelse($permohonanWargaTerbaru as $permohonan)
+                <a href="{{ url('/admin/permohonan-surat') }}" class="d-flex justify-content-between align-items-center gap-3 text-decoration-none text-reset border-top py-3">
+                    <div><strong>{{ $permohonan->warga?->nama ?? 'Warga' }}</strong><span class="text-muted"> mengajukan {{ $permohonan->jenis_surat }}</span><small class="d-block text-muted">{{ $permohonan->kode_permohonan }} · {{ $permohonan->created_at->format('d-m-Y H:i') }}</small></div><i class="bi bi-arrow-right text-success"></i>
+                </a>
+            @empty
+                <div class="text-muted small pt-2">Tidak ada permohonan warga yang menunggu.</div>
+            @endforelse
         </div>
     </div>
 

@@ -130,7 +130,7 @@
             </div>
 
             <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mt-3">
-                <small class="text-muted">Gunakan placeholder DOCX dengan format ${nama_placeholder}.</small>
+                <small class="text-muted">Gunakan placeholder DOCX dengan format <code>${nama_placeholder}</code>. Gunakan <code>${qr}</code> sebagai lokasi barcode persetujuan Kepala Desa.</small>
                 <nav aria-label="Navigasi template surat">
                     <ul class="pagination pagination-sm mb-0" id="templatePagination"></ul>
                 </nav>

@@ -16,7 +16,8 @@ class TemplateSuratService
 {
     public function extractPlaceholders(string $fileTemplate): array
     {
-        $processor = $this->templateProcessor(Storage::path($fileTemplate));
+        $preparedTemplatePath = $this->preparedTemplatePath(Storage::path($fileTemplate));
+        $processor = $this->templateProcessor($preparedTemplatePath);
 
         try {
             $variables = array_values(array_unique($processor->getVariables()));
@@ -24,6 +25,7 @@ class TemplateSuratService
 
             return $variables;
         } finally {
+            File::delete($preparedTemplatePath);
             $this->resetTemplateProcessorMacroChars();
         }
     }
@@ -89,18 +91,27 @@ class TemplateSuratService
         File::ensureDirectoryExists(storage_path('app/generated/surat_keluar'));
 
         $placeholders = $this->placeholders($templateSurat);
-        $processor = $this->templateProcessor(Storage::path($templateSurat->file_template));
+        $preparedTemplatePath = $this->preparedTemplatePath(Storage::path($templateSurat->file_template));
+        $processor = $this->templateProcessor($preparedTemplatePath);
         $previousEscaping = Settings::isOutputEscapingEnabled();
         Settings::setOutputEscapingEnabled(true);
 
         try {
             foreach ($placeholders as $placeholder) {
-                $processor->setValue($placeholder, $this->value($data[$placeholder] ?? ''));
+                $value = $data[$placeholder] ?? '';
+
+                if (is_array($value) && isset($value['path'])) {
+                    $processor->setImageValue($placeholder, $value);
+                    continue;
+                }
+
+                $processor->setValue($placeholder, $this->value($value));
             }
 
             $docxPath = storage_path('app/generated/surat_keluar/template_' . $templateSurat->id_template . '_' . uniqid() . '.docx');
             $processor->saveAs($docxPath);
         } finally {
+            File::delete($preparedTemplatePath);
             Settings::setOutputEscapingEnabled($previousEscaping);
             $this->resetTemplateProcessorMacroChars();
         }
@@ -246,6 +257,44 @@ POWERSHELL);
         $processor->setMacroChars('{{', '}}');
 
         return $processor;
+    }
+
+    private function preparedTemplatePath(string $sourcePath): string
+    {
+        $directory = storage_path('app/generated/surat_keluar');
+        File::ensureDirectoryExists($directory);
+
+        $preparedPath = $directory . DIRECTORY_SEPARATOR . 'template_source_' . uniqid() . '.docx';
+        File::copy($sourcePath, $preparedPath);
+
+        $archive = new \ZipArchive();
+        if ($archive->open($preparedPath) !== true) {
+            File::delete($preparedPath);
+            throw new \RuntimeException('File template Word tidak dapat dibuka.');
+        }
+
+        try {
+            foreach (['word/document.xml'] as $entryName) {
+                $xml = $archive->getFromName($entryName);
+                if ($xml === false) {
+                    continue;
+                }
+
+                $cleanXml = preg_replace('/<w:proofErr\\b[^>]*\\/>/', '', $xml);
+                $cleanXml = preg_replace_callback(
+                    '/\\{\\{.*?\\}\\}/s',
+                    fn (array $matches) => html_entity_decode(strip_tags($matches[0]), ENT_QUOTES | ENT_XML1, 'UTF-8'),
+                    $cleanXml
+                );
+                if (is_string($cleanXml) && $cleanXml !== $xml) {
+                    $archive->addFromString($entryName, $cleanXml);
+                }
+            }
+        } finally {
+            $archive->close();
+        }
+
+        return $preparedPath;
     }
 
     private function resetTemplateProcessorMacroChars(): void

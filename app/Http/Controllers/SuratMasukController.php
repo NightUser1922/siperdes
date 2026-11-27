@@ -49,7 +49,7 @@ class SuratMasukController extends Controller
             'id_user'           => auth()->user()->id_user,
         ]);
 
-        AuditLog::catat($request, 'Tambah data', 'Surat Masuk', 'Menambah surat masuk ' . $suratMasuk->nomor_surat);
+        AuditLog::catat($request, 'Tambah data', 'Surat Masuk', 'Menambah surat masuk ' . $suratMasuk->nomor_surat, null, 'surat_masuk', $suratMasuk->id_surat_masuk);
 
         return redirect('/surat-masuk')->with('success', 'Data Surat Masuk berhasil disimpan!');
     }
@@ -58,6 +58,7 @@ class SuratMasukController extends Controller
     {
         $this->authorizeAdmin();
         $suratMasuk = SuratMasuk::where('id_surat_masuk', $id)->firstOrFail();
+        abort_if($suratMasuk->status !== 'menunggu', 422, 'Surat yang sudah diproses tidak dapat diubah.');
         return view('surat-masuk-edit', compact('suratMasuk'));
     }
 
@@ -74,6 +75,7 @@ class SuratMasukController extends Controller
         ]);
 
         $suratMasuk = SuratMasuk::where('id_surat_masuk', $id)->firstOrFail();
+        abort_if($suratMasuk->status !== 'menunggu', 422, 'Surat yang sudah diproses tidak dapat diubah.');
 
         $dataUpdate = [
             'nomor_surat'   => $request->nomor_surat,
@@ -95,9 +97,17 @@ class SuratMasukController extends Controller
         }
 
         $suratMasuk->update($dataUpdate);
-        AuditLog::catat($request, 'Edit data', 'Surat Masuk', 'Memperbarui surat masuk ' . $suratMasuk->nomor_surat);
+        AuditLog::catat($request, 'Edit data', 'Surat Masuk', 'Memperbarui surat masuk ' . $suratMasuk->nomor_surat, null, 'surat_masuk', $suratMasuk->id_surat_masuk);
 
         return redirect('/surat-masuk')->with('success', 'Data Surat Masuk berhasil diperbarui!');
+    }
+
+    public function history($id)
+    {
+        $this->authorizeAdminOrKades();
+        $surat = SuratMasuk::where('id_surat_masuk', $id)->firstOrFail();
+        $logs = $this->suratLogs('surat_masuk', $surat->id_surat_masuk, 'Surat Masuk', $surat->nomor_surat);
+        return view('surat-riwayat', compact('surat', 'logs') + ['jenis' => 'Surat Masuk', 'kembali' => '/surat-masuk']);
     }
 
     public function destroy(Request $request, $id)
@@ -105,6 +115,7 @@ class SuratMasukController extends Controller
         $this->authorizeAdmin();
 
         $suratMasuk = SuratMasuk::where('id_surat_masuk', $id)->firstOrFail();
+        abort_if($suratMasuk->status !== 'menunggu', 422, 'Surat yang sudah diproses tidak dapat dihapus.');
 
         if ($suratMasuk->file_surat && file_exists(public_path('uploads/surat_masuk/' . $suratMasuk->file_surat))) {
             unlink(public_path('uploads/surat_masuk/' . $suratMasuk->file_surat));
@@ -112,7 +123,7 @@ class SuratMasukController extends Controller
 
         $nomorSurat = $suratMasuk->nomor_surat;
         $suratMasuk->delete();
-        AuditLog::catat($request, 'Hapus data', 'Surat Masuk', 'Menghapus surat masuk ' . $nomorSurat);
+        AuditLog::catat($request, 'Hapus data', 'Surat Masuk', 'Menghapus surat masuk ' . $nomorSurat, null, 'surat_masuk', $id);
 
         return redirect('/surat-masuk')->with('success', 'Data Surat Masuk berhasil dihapus!');
     }
@@ -140,6 +151,7 @@ class SuratMasukController extends Controller
 
         $suratMasuk->update([
             'status' => $status,
+            'status_verifikasi' => $status === 'disetujui' ? 'Disetujui' : 'Ditolak',
             'approved_by' => auth()->user()->id_user,
             'approved_at' => now(),
         ]);
@@ -148,9 +160,22 @@ class SuratMasukController extends Controller
             $request,
             $status === 'disetujui' ? 'Setujui Surat Masuk' : 'Tolak Surat Masuk',
             'Surat Masuk',
-            ucfirst($status) . ' surat masuk ' . $suratMasuk->nomor_surat
+            ucfirst($status) . ' surat masuk ' . $suratMasuk->nomor_surat,
+            null,
+            'surat_masuk',
+            $suratMasuk->id_surat_masuk
         );
 
         return redirect('/surat-masuk')->with('success', 'Surat masuk berhasil ' . $status . '.');
+    }
+
+    private function suratLogs(string $tipe, int $id, string $modul, string $nomor)
+    {
+        return AuditLog::with('user')->where(function ($query) use ($tipe, $id, $modul, $nomor) {
+            $query->where(['subjek_tipe' => $tipe, 'subjek_id' => $id])
+                ->orWhere(function ($legacy) use ($modul, $nomor) {
+                    $legacy->where('aktivitas', 'like', '%||' . $modul . '||%')->where('aktivitas', 'like', '%' . $nomor . '%');
+                });
+        })->orderByDesc('waktu_akses')->get();
     }
 }

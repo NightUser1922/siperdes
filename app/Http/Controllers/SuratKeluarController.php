@@ -4,18 +4,25 @@ namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
 use App\Models\PendudukTemporal;
+use App\Models\PermohonanSurat;
 use App\Models\SuratKeluar;
 use App\Models\TemplateSurat;
+use App\Services\NomorSuratService;
+use App\Services\NotifikasiService;
+use App\Services\QrVerificationService;
 use App\Services\TemplateSuratService;
+use Illuminate\Support\Str;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 
 class SuratKeluarController extends Controller
 {
-    public function __construct(private TemplateSuratService $templateService)
-    {
-    }
+    public function __construct(
+        private TemplateSuratService $templateService,
+        private NomorSuratService $nomorSuratService,
+        private QrVerificationService $qrVerificationService
+    ) {}
 
     public function index()
     {
@@ -45,6 +52,7 @@ class SuratKeluarController extends Controller
         $templatesForJs = $this->templatesForJs($templates);
         $selectedTemplateId = $request->query('id_template');
         $nikPenerima = trim((string) $request->query('nik_penerima', ''));
+        $idPermohonan = $request->query('id_permohonan');
         $pendudukPenerima = null;
         $pendudukNotFound = false;
 
@@ -52,6 +60,7 @@ class SuratKeluarController extends Controller
             $request->validate([
                 'nik_penerima' => 'string|max:20',
                 'id_template' => 'nullable|exists:tb_template_surat,id_template',
+                'id_permohonan' => 'nullable|exists:tb_permohonan_surat,id_permohonan',
             ], [
                 'nik_penerima.max' => 'NIK maksimal 20 karakter.',
                 'id_template.exists' => 'Template surat tidak ditemukan.',
@@ -66,6 +75,7 @@ class SuratKeluarController extends Controller
             'templatesForJs',
             'selectedTemplateId',
             'nikPenerima',
+            'idPermohonan',
             'pendudukPenerima',
             'pendudukNotFound'
         ));
@@ -82,9 +92,18 @@ class SuratKeluarController extends Controller
         $namaFile = $usesUpload ? $this->simpanFileManual($request) : '';
 
         $suratKeluar = DB::transaction(function () use ($request, $validated, $usesUpload, $template, $pendudukPenerima, $templateData, $namaFile) {
+            $kodeKlasifikasi = $validated['kode_klasifikasi'] ?? '470';
+            $tanggalSurat = \Carbon\Carbon::parse($validated['tanggal_surat']);
+            $nomorSurat = $validated['nomor_surat'] ?: $this->nomorSuratService->generate($kodeKlasifikasi, $tanggalSurat);
+
+            if ($template) {
+                $templateData['nomor_surat'] = $nomorSurat;
+            }
+
             $suratKeluar = SuratKeluar::create([
                 'id_template' => $template?->id_template,
-                'nomor_surat' => $validated['nomor_surat'],
+                'nomor_surat' => $nomorSurat,
+                'kode_klasifikasi' => $kodeKlasifikasi,
                 'tanggal_surat' => $validated['tanggal_surat'],
                 'tujuan' => $pendudukPenerima?->nama ?? $validated['tujuan'],
                 'perihal' => $validated['perihal'],
@@ -94,6 +113,7 @@ class SuratKeluarController extends Controller
                 'data_template' => $templateData,
                 'metode_pembuatan' => $usesUpload ? 'Upload' : 'Template',
                 'id_user' => auth()->user()->id_user,
+                'verification_token' => Str::random(48),
             ]);
 
             if ($template) {
@@ -102,7 +122,31 @@ class SuratKeluarController extends Controller
                 $pendudukPenerima->refreshLastUsedAt();
             }
 
-            AuditLog::catat($request, 'Tambah data', 'Surat Keluar', 'Menambah surat keluar ' . $suratKeluar->nomor_surat);
+            if (!empty($validated['id_permohonan'])) {
+                $permohonan = PermohonanSurat::where('id_permohonan', $validated['id_permohonan'])
+                    ->where('id_user', $pendudukPenerima?->id_user)
+                    ->where('status', 'Menunggu')
+                    ->firstOrFail();
+
+                $permohonan->update([
+                    'status' => 'Diproses',
+                    'nomor_surat' => $suratKeluar->nomor_surat,
+                    'id_surat_keluar' => $suratKeluar->id_surat_keluar,
+                    'catatan_petugas' => 'Surat dibuat dan menunggu persetujuan Kepala Desa.',
+                    'diproses_oleh' => auth()->id(),
+                    'diproses_pada' => now(),
+                ]);
+
+                app(NotifikasiService::class)->kirimKeUser(
+                    $permohonan->id_user,
+                    'Surat sedang diproses',
+                    'Surat ' . $suratKeluar->nomor_surat . ' telah dibuat dan menunggu persetujuan Kepala Desa.',
+                    '/permohonan-surat',
+                    'info'
+                );
+            }
+
+            AuditLog::catat($request, 'Tambah data', 'Surat Keluar', 'Menambah surat keluar ' . $suratKeluar->nomor_surat, null, 'surat_keluar', $suratKeluar->id_surat_keluar);
 
             return $suratKeluar;
         });
@@ -114,16 +158,31 @@ class SuratKeluarController extends Controller
     {
         $this->authorizeAdmin();
         $suratKeluar = SuratKeluar::with('templateSurat')->where('id_surat_keluar', $id)->firstOrFail();
+        abort_if($suratKeluar->status !== 'menunggu', 403, 'Surat yang sudah diproses tidak dapat diubah.');
         $templates = $this->activeTemplates($suratKeluar->id_template);
         $templatesForJs = $this->templatesForJs($templates);
 
         return view('surat-keluar-edit', compact('suratKeluar', 'templates', 'templatesForJs'));
     }
 
+    public function history($id)
+    {
+        $this->authorizeAdminOrKades();
+        $surat = SuratKeluar::where('id_surat_keluar', $id)->firstOrFail();
+        $logs = AuditLog::with('user')->where(function ($query) use ($surat) {
+            $query->where(['subjek_tipe' => 'surat_keluar', 'subjek_id' => $surat->id_surat_keluar])
+                ->orWhere(function ($legacy) use ($surat) {
+                    $legacy->where('aktivitas', 'like', '%||Surat Keluar||%')->where('aktivitas', 'like', '%' . $surat->nomor_surat . '%');
+                });
+        })->orderByDesc('waktu_akses')->get();
+        return view('surat-riwayat', compact('surat', 'logs') + ['jenis' => 'Surat Keluar', 'kembali' => '/surat-keluar']);
+    }
+
     public function update(Request $request, $id)
     {
         $this->authorizeAdmin();
         $suratKeluar = SuratKeluar::where('id_surat_keluar', $id)->firstOrFail();
+        abort_if($suratKeluar->status !== 'menunggu', 422, 'Surat yang sudah diproses tidak dapat diubah.');
         $validated = $request->validate($this->rules(false));
         $usesUpload = $request->hasFile('file_surat');
         $template = (!$usesUpload && !empty($validated['id_template'])) ? $this->templateFromRequest($validated['id_template']) : null;
@@ -157,7 +216,7 @@ class SuratKeluarController extends Controller
             $suratKeluar->update(['file_surat' => $namaFile]);
         }
 
-        AuditLog::catat($request, 'Edit data', 'Surat Keluar', 'Memperbarui surat keluar ' . $suratKeluar->nomor_surat);
+        AuditLog::catat($request, 'Edit data', 'Surat Keluar', 'Memperbarui surat keluar ' . $suratKeluar->nomor_surat, null, 'surat_keluar', $suratKeluar->id_surat_keluar);
 
         return redirect('/surat-keluar')->with('success', 'Data Surat Keluar berhasil diperbarui!');
     }
@@ -166,11 +225,12 @@ class SuratKeluarController extends Controller
     {
         $this->authorizeAdmin();
         $suratKeluar = SuratKeluar::where('id_surat_keluar', $id)->firstOrFail();
+        abort_if($suratKeluar->status !== 'menunggu', 422, 'Surat yang sudah diproses tidak dapat dihapus.');
         $this->hapusFileSurat($suratKeluar->file_surat);
 
         $nomorSurat = $suratKeluar->nomor_surat;
         $suratKeluar->delete();
-        AuditLog::catat($request, 'Hapus data', 'Surat Keluar', 'Menghapus surat keluar ' . $nomorSurat);
+        AuditLog::catat($request, 'Hapus data', 'Surat Keluar', 'Menghapus surat keluar ' . $nomorSurat, null, 'surat_keluar', $id);
 
         return redirect('/surat-keluar')->with('success', 'Data Surat Keluar berhasil dihapus!');
     }
@@ -213,7 +273,7 @@ class SuratKeluarController extends Controller
 
         $namaFile = $this->generateFileSurat($suratKeluar, $suratKeluar->templateSurat, $suratKeluar->data_template);
         $suratKeluar->update(['file_surat' => $namaFile]);
-        AuditLog::catat($request, 'Generate PDF', 'Surat Keluar', 'Generate ulang PDF surat keluar ' . $suratKeluar->nomor_surat);
+        AuditLog::catat($request, 'Generate PDF', 'Surat Keluar', 'Generate ulang PDF surat keluar ' . $suratKeluar->nomor_surat, null, 'surat_keluar', $suratKeluar->id_surat_keluar);
 
         return redirect('/surat-keluar')->with('success', 'PDF Surat Keluar berhasil digenerate ulang!');
     }
@@ -221,7 +281,7 @@ class SuratKeluarController extends Controller
     public function preview(Request $request, $id)
     {
         $suratKeluar = SuratKeluar::with('templateSurat')->where('id_surat_keluar', $id)->firstOrFail();
-        AuditLog::catat($request, 'Preview PDF', 'Surat Keluar', 'Preview PDF surat keluar ' . $suratKeluar->nomor_surat);
+        AuditLog::catat($request, 'Preview PDF', 'Surat Keluar', 'Preview PDF surat keluar ' . $suratKeluar->nomor_surat, null, 'surat_keluar', $suratKeluar->id_surat_keluar);
 
         if ($this->isPdfFile($suratKeluar->file_surat)) {
             return response()->file(public_path('uploads/surat_keluar/' . $suratKeluar->file_surat));
@@ -237,7 +297,18 @@ class SuratKeluarController extends Controller
     public function download(Request $request, $id)
     {
         $suratKeluar = SuratKeluar::with('templateSurat')->where('id_surat_keluar', $id)->firstOrFail();
-        AuditLog::catat($request, 'Download PDF', 'Surat Keluar', 'Download PDF surat keluar ' . $suratKeluar->nomor_surat);
+
+        if (auth()->user()?->role === 'Warga') {
+            abort_unless(
+                PermohonanSurat::where('id_surat_keluar', $suratKeluar->id_surat_keluar)
+                    ->where('id_user', auth()->id())
+                    ->where('status', 'Disetujui')
+                    ->exists(),
+                403
+            );
+        }
+
+        AuditLog::catat($request, 'Download PDF', 'Surat Keluar', 'Download PDF surat keluar ' . $suratKeluar->nomor_surat, null, 'surat_keluar', $suratKeluar->id_surat_keluar);
 
         if ($this->fileExists($suratKeluar->file_surat)) {
             return response()->download(public_path('uploads/surat_keluar/' . $suratKeluar->file_surat));
@@ -264,15 +335,53 @@ class SuratKeluarController extends Controller
 
         $suratKeluar->update([
             'status' => $status,
+            'status_persetujuan' => $status === 'disetujui' ? 'Disetujui' : 'Ditolak',
             'approved_by' => auth()->user()->id_user,
             'approved_at' => now(),
         ]);
+
+        PermohonanSurat::where('id_surat_keluar', $suratKeluar->id_surat_keluar)
+            ->where('status', 'Diproses')
+            ->update([
+                'status' => $status === 'disetujui' ? 'Disetujui' : 'Ditolak',
+                'catatan_petugas' => $status === 'disetujui'
+                    ? 'Surat telah disetujui oleh Kepala Desa dan siap diunduh.'
+                    : 'Surat tidak disetujui oleh Kepala Desa.',
+                'diproses_pada' => now(),
+            ]);
+
+        $permohonanWarga = PermohonanSurat::where('id_surat_keluar', $suratKeluar->id_surat_keluar)->first();
+        if ($permohonanWarga) {
+            app(NotifikasiService::class)->kirimKeUser(
+                $permohonanWarga->id_user,
+                $status === 'disetujui' ? 'Surat disetujui' : 'Surat ditolak',
+                $status === 'disetujui'
+                    ? 'Surat ' . $suratKeluar->nomor_surat . ' telah disetujui dan siap diunduh.'
+                    : 'Surat ' . $suratKeluar->nomor_surat . ' tidak disetujui oleh Kepala Desa.',
+                '/permohonan-surat',
+                $status === 'disetujui' ? 'success' : 'danger'
+            );
+        }
+
+        $suratKeluar->refresh();
+
+        if ($status === 'disetujui' && $suratKeluar->templateSurat && $suratKeluar->data_template) {
+            $namaFile = $this->generateFileSurat(
+                $suratKeluar,
+                $suratKeluar->templateSurat,
+                $suratKeluar->data_template
+            );
+            $suratKeluar->update(['file_surat' => $namaFile]);
+        }
 
         AuditLog::catat(
             $request,
             $status === 'disetujui' ? 'Setujui Surat Keluar' : 'Tolak Surat Keluar',
             'Surat Keluar',
-            ucfirst($status) . ' surat keluar ' . $suratKeluar->nomor_surat
+            ucfirst($status) . ' surat keluar ' . $suratKeluar->nomor_surat,
+            null,
+            'surat_keluar',
+            $suratKeluar->id_surat_keluar
         );
 
         return redirect('/surat-keluar')->with('success', 'Surat keluar berhasil ' . $status . '.');
@@ -285,8 +394,10 @@ class SuratKeluarController extends Controller
 
         return [
             'id_template' => $templateRule . '|exists:tb_template_surat,id_template',
+            'id_permohonan' => 'nullable|exists:tb_permohonan_surat,id_permohonan',
             'nik_penerima' => 'nullable|required_with:id_template|string|max:20',
-            'nomor_surat' => 'required|string|max:100',
+            'nomor_surat' => 'nullable|string|max:100',
+            'kode_klasifikasi' => 'nullable|string|max:30',
             'tanggal_surat' => 'required|date',
             'tujuan' => $tujuanRule,
             'perihal' => 'required|string|max:255',
@@ -301,7 +412,7 @@ class SuratKeluarController extends Controller
         $validated = $request->validate([
             'id_template' => 'required|exists:tb_template_surat,id_template',
             'nik_penerima' => 'required|string|max:20|exists:penduduk_temporal,nik',
-            'nomor_surat' => 'required|string|max:100',
+            'nomor_surat' => 'nullable|string|max:100',
             'tanggal_surat' => 'required|date',
             'perihal' => 'required|string|max:255',
             'data_template' => 'nullable|array',
@@ -310,6 +421,13 @@ class SuratKeluarController extends Controller
 
         $template = $this->templateFromRequest($validated['id_template']);
         $pendudukPenerima = $this->pendudukFromRequest($request);
+
+        if (blank($validated['nomor_surat'] ?? null)) {
+            $tanggalSurat = \Carbon\Carbon::parse($validated['tanggal_surat']);
+            $request->merge([
+                'nomor_surat' => $this->nomorSuratService->generate('470', $tanggalSurat),
+            ]);
+        }
 
         return [$template, $this->templateData($request, $template, $pendudukPenerima)];
     }
@@ -352,6 +470,10 @@ class SuratKeluarController extends Controller
             'tanggal_surat' => $request->tanggal_surat,
             'tujuan' => $pendudukPenerima?->nama ?? $request->tujuan,
             'perihal' => $request->perihal,
+            'status' => '',
+            'status_persetujuan' => '',
+            'qr' => '',
+            'QR' => '',
         ];
 
         $data = [];
@@ -440,8 +562,32 @@ class SuratKeluarController extends Controller
         }
 
         $namaFile = 'SK_TEMPLATE_' . $suratKeluar->id_surat_keluar . '_' . time() . '.pdf';
+        $qrPath = null;
 
-        return $this->templateService->savePdf($template, $data, $namaFile);
+        try {
+            if ($suratKeluar->status === 'disetujui') {
+                $data['status'] = 'Dokumen ini disetujui oleh Kepala Desa.';
+                $data['status_persetujuan'] = 'Dokumen ini disetujui oleh Kepala Desa.';
+                $qrPlaceholder = collect($this->templateService->placeholders($template))
+                    ->first(fn (string $placeholder) => strtoupper($placeholder) === 'QR');
+
+                if ($qrPlaceholder) {
+                    $qrPath = $this->qrVerificationService->approvalImagePath();
+                    $data[$qrPlaceholder] = [
+                        'path' => $qrPath,
+                        'width' => 72,
+                        'height' => 72,
+                        'ratio' => true,
+                    ];
+                }
+            }
+
+            return $this->templateService->savePdf($template, $data, $namaFile);
+        } finally {
+            if ($qrPath) {
+                File::delete($qrPath);
+            }
+        }
     }
 
     private function hapusFileSurat(?string $namaFile): void

@@ -48,4 +48,9 @@ class User extends Authenticatable
             'password' => 'hashed',
         ];
     }
+
+    public function pendudukTemporal()
+    {
+        return $this->hasOne(PendudukTemporal::class, 'id_user', 'id_user');
+    }
 }

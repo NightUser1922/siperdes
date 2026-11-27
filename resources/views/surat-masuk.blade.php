@@ -75,6 +75,10 @@
                             <tr data-search-row="{{ strtolower($surat->nomor_surat.' '.$surat->pengirim.' '.$surat->perihal.' '.$surat->status_verifikasi) }}">
                                 <td>
                                     <div class="d-inline-flex gap-1">
+                                        <a href="{{ url('/surat-masuk/' . $surat->id_surat_masuk . '/riwayat') }}" class="btn btn-outline-secondary btn-sm action-btn" title="Riwayat Aktivitas">
+                                            <i class="bi bi-clock-history"></i>
+                                        </a>
+                                        @if(($surat->status ?? 'menunggu') === 'menunggu')
                                         <a href="/surat-masuk/edit/{{ $surat->id_surat_masuk }}" class="btn btn-warning btn-sm action-btn" title="Edit">
                                             <i class="bi bi-pencil-square"></i>
                                         </a>
@@ -85,6 +89,7 @@
                                                 <i class="bi bi-trash"></i>
                                             </button>
                                         </form>
+                                        @endif
                                         @if(Auth::check() && Auth::user()->role === 'Kepala Desa' && $surat->status === 'menunggu')
                                             <form action="{{ url('/surat-masuk/' . $surat->id_surat_masuk . '/approve') }}" method="POST" class="d-inline" onsubmit="return confirm('Setujui surat masuk {{ $surat->nomor_surat }}?');">
                                                 @csrf
