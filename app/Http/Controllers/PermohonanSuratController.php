@@ -45,7 +45,7 @@ class PermohonanSuratController extends Controller
             'kode_permohonan' => 'PS-' . now()->format('Ymd') . '-' . Str::upper(Str::random(6)),
             'id_user' => auth()->id(),
         ]);
-        AuditLog::catat($request, 'Ajukan permohonan', 'Permohonan Surat', 'Permohonan ' . $permohonan->kode_permohonan);
+        AuditLog::catat($request, 'Ajukan permohonan', 'Permohonan Surat', 'Permohonan ' . $permohonan->kode_permohonan, null, 'permohonan_surat', $permohonan->id_permohonan);
         app(NotifikasiService::class)->kirimKeRole(
             ['Admin', 'Kepala Desa'],
             'Permohonan surat baru',
@@ -77,6 +77,7 @@ class PermohonanSuratController extends Controller
     public function process(Request $request, PermohonanSurat $permohonan)
     {
         $this->authorizePetugas();
+        abort_if(in_array($permohonan->status, ['Disetujui', 'Ditolak'], true), 422, 'Permohonan yang sudah disetujui atau ditolak tidak dapat diubah.');
         $data = $request->validate([
             'status' => 'required|in:Disetujui,Ditolak',
             'catatan_petugas' => 'nullable|string|max:1000',
@@ -84,7 +85,7 @@ class PermohonanSuratController extends Controller
             'id_surat_keluar' => 'nullable|exists:tb_surat_keluar,id_surat_keluar',
         ]);
         $permohonan->update($data + ['diproses_oleh' => auth()->id(), 'diproses_pada' => now()]);
-        AuditLog::catat($request, 'Proses permohonan', 'Permohonan Surat', $data['status'] . ' ' . $permohonan->kode_permohonan);
+        AuditLog::catat($request, 'Proses permohonan', 'Permohonan Surat', $data['status'] . ' ' . $permohonan->kode_permohonan, null, 'permohonan_surat', $permohonan->id_permohonan);
         if ($data['status'] === 'Ditolak') {
             app(NotifikasiService::class)->kirimKeUser(
                 $permohonan->id_user,

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
 class SuratKeluar extends Model
 {
@@ -50,8 +51,26 @@ class SuratKeluar extends Model
         'data_template' => 'array',
     ];
 
+    protected static function booted(): void
+    {
+        static::creating(function (SuratKeluar $surat): void {
+            if (blank($surat->verification_token)) {
+                do {
+                    $token = Str::random(48);
+                } while (static::where('verification_token', $token)->exists());
+
+                $surat->verification_token = $token;
+            }
+        });
+    }
+
     public function templateSurat()
     {
         return $this->belongsTo(TemplateSurat::class, 'id_template', 'id_template');
+    }
+
+    public function approvedBy()
+    {
+        return $this->belongsTo(User::class, 'approved_by', 'id_user');
     }
 }

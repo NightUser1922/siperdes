@@ -84,7 +84,7 @@
                                         <a href="{{ url('/surat-keluar/' . $surat->id_surat_keluar . '/riwayat') }}" class="btn btn-outline-secondary btn-sm action-btn" title="Riwayat Aktivitas">
                                             <i class="bi bi-clock-history"></i>
                                         </a>
-                                        @if(($surat->status ?? 'menunggu') === 'menunggu')
+                                        @if(Auth::check() && Auth::user()->role === 'Admin' && ($surat->status ?? 'menunggu') === 'menunggu')
                                         <a href="{{ url('/surat-keluar/edit/' . $surat->id_surat_keluar) }}" class="btn btn-warning btn-sm action-btn" title="Edit">
                                             <i class="bi bi-pencil-square"></i>
                                         </a>

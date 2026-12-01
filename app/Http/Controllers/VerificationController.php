@@ -9,9 +9,12 @@ class VerificationController extends Controller
 {
     public function show(string $token, QrVerificationService $qr)
     {
-        $surat = SuratKeluar::where('verification_token', $token)->firstOrFail();
-        abort_unless($surat->status === 'disetujui', 404);
-        $url = route('verifikasi.surat', $surat->verification_token);
+        $surat = SuratKeluar::with('approvedBy')->where('verification_token', $token)->first();
+        if (! $surat || $surat->status !== 'disetujui') {
+            return response()->view('verifikasi-surat', ['surat' => null], 200);
+        }
+
+        $url = $qr->verificationUrl($surat->verification_token);
         $qrPng = base64_encode($qr->png($url));
         return view('verifikasi-surat', compact('surat', 'url', 'qrPng'));
     }

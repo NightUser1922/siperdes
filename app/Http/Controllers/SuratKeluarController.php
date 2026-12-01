@@ -267,6 +267,11 @@ class SuratKeluarController extends Controller
         $this->authorizeAdmin();
         $suratKeluar = SuratKeluar::with('templateSurat')->where('id_surat_keluar', $id)->firstOrFail();
 
+        $approvalStatuses = [strtolower((string) $suratKeluar->status), strtolower((string) $suratKeluar->status_persetujuan)];
+        if (array_intersect($approvalStatuses, ['disetujui', 'ditolak'])) {
+            return redirect('/surat-keluar')->with('error', 'Surat yang sudah disetujui atau ditolak tidak dapat digenerate ulang.');
+        }
+
         if (!$suratKeluar->templateSurat || !$suratKeluar->data_template) {
             return redirect('/surat-keluar')->with('error', 'Surat ini tidak memiliki template untuk digenerate ulang.');
         }
@@ -572,7 +577,15 @@ class SuratKeluarController extends Controller
                     ->first(fn (string $placeholder) => strtoupper($placeholder) === 'QR');
 
                 if ($qrPlaceholder) {
-                    $qrPath = $this->qrVerificationService->approvalImagePath();
+                    if (blank($suratKeluar->verification_token)) {
+                        do {
+                            $token = Str::random(48);
+                        } while (SuratKeluar::where('verification_token', $token)->exists());
+                        $suratKeluar->verification_token = $token;
+                        $suratKeluar->save();
+                    }
+                    $verificationUrl = $this->qrVerificationService->verificationUrl($suratKeluar->verification_token);
+                    $qrPath = $this->qrVerificationService->approvalImagePath($verificationUrl);
                     $data[$qrPlaceholder] = [
                         'path' => $qrPath,
                         'width' => 72,
